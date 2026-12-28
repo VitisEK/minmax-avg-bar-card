@@ -1,11 +1,13 @@
 {
   "name": "minmax-avg-bar-card",
   "version": "1.3.7",
+  "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
     "build": "node build.mjs",
     "check": "node --input-type=module --check < minmax-avg-bar-card_src.js && node --input-type=module --check < minmax-avg-bar-card.js",
-    "verify": "npm run check && npm run build && git diff --exit-code -- minmax-avg-bar-card.js"
+    "test": "node --test",
+    "verify": "npm run check && npm test && npm run build && git diff --exit-code -- minmax-avg-bar-card.js"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

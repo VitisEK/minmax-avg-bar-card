@@ -218,6 +218,12 @@ debug: false
 *   Trailing history (`use_trailing`) shows rolling periods instead of calendar bins (e.g., last 7 days).
 *   `trailing_periods` accepts a single count or a mapping of counts for `hour`, `day`, `week`, and `month`.
 
+## License
+
+The card is licensed under the [GNU General Public License, version 3 only](LICENSE) (GPL-3.0-only). The corresponding source for each distributed build is in the Git tag for that release, including `minmax-avg-bar-card_src.js`, the build script, and the dependency lockfile.
+
+The distributed JavaScript includes Lit under the BSD 3-Clause License. Its license notices are included in the bundle.
+
 ## Development
 
 The build bundles Lit into the HACS artifact, `minmax-avg-bar-card.js`, so the installed card is self-contained.
