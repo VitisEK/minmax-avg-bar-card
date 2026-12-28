@@ -1,17 +1,18 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
 /* eslint-disable no-console */
 
-const MMAB_VERSION = "1.3.6";
+import { guard } from "lit/directives/guard.js";
+import { styleMap } from "lit/directives/style-map.js";
 
-// --- Lit loader ---
-let Lit, __litFromCDN = false;
-try { Lit = await import("lit"); }
-catch {
-  Lit = await import("https://cdn.jsdelivr.net/npm/lit@3/+esm");
-  __litFromCDN = true;
-}
-const { LitElement, html, css, svg, nothing } = Lit;
+import { LitElement, html, css, svg, nothing } from "lit";
+import {
+  colorMode, dateAxisLabel, dateHoverTitle, fahrenheitThresholds,
+  readingForColor, recorderWindow, rollingCount,
+} from "./card-behavior.mjs";
+import { createEditorSchema, detailRows } from "./card-editor.mjs";
 
-console.info(`[MMAB] v${MMAB_VERSION} loaded (Lit: ${__litFromCDN ? "CDN" : "local"})`);
+const MMAB_VERSION = "1.3.7";
+console.info(`[MMAB] v${MMAB_VERSION} loaded`);
 
 // ---- Helper: Find HA's built-in Energy Data Collection ----
 const ENERGY_COLLECTION_KEY_PREFIX = "energy_";
@@ -36,28 +37,63 @@ const getEnergyDataCollection = (hass, collectionKey) => {
 };
 
 const STRINGS = {
-  cs: { missing: "Chybí konfigurace – zadej entitu.", min: "Min", max: "Max", avg: "Průměr", thresholds: "Barevné rozsahy", thresholds_by: "podle", add: "Přidat", remove: "Odebrat", lt: "méně než", color: "barva", days: "Dny", months: "Měsíce", weeks: "Týdny", preset: "Přednastavený styl", color_by: "Barva podle", color_by_max: "Maximum", color_by_average: "Průměr", color_by_min: "Minimum", color_mode: "Výplň baru", color_mode_solid: "Jedna barva", color_mode_gradient: "Plynulý přechod", use_trailing: "Posuvné období", trailing_periods: "Počet období" },
-  en: { missing: "Missing config – provide an entity.", min: "Min", max: "Max", avg: "Avg", thresholds: "Color ranges", thresholds_by: "by", add: "Add", remove: "Remove", lt: "less than", color: "color", days: "Days", months: "Months", weeks: "Weeks", preset: "Style Preset", color_by: "Color by", color_by_max: "Maximum", color_by_average: "Average", color_by_min: "Minimum", color_mode: "Bar fill", color_mode_solid: "Single color", color_mode_gradient: "Smooth gradient", use_trailing: "Trailing period", trailing_periods: "Number of periods" },
+  cs: {
+    missing: "Chybí konfigurace – zadej entitu.",
+    loading: "Načítání statistik…", empty: "Pro toto období nejsou dostupné statistiky.",
+    fetch_error: "Statistiky se nepodařilo načíst.",
+    chart: "Graf minima, maxima a průměru",
+    chart_help: "Šipkami doleva a doprava vyber období. Klávesou Escape skryj podrobnosti.",
+    current: "Zvolené období", comparison: "Srovnávací období", missing_bin: "Bez hodnot",
+    min: "Min", max: "Max", avg: "Průměr",
+    thresholds: "Prahy barev", add: "Přidat",
+    remove: "Odebrat rozsah", lt: "méně než", color: "barva", choose_color: "Vybrat barvu",
+    days: "Dny", months: "Měsíce", weeks: "Týdny",
+    name: "Název", entity: "Entita", height: "Výška grafu", preset: "Přednastavený styl",
+    temperature: "Teplota (°C)", temperature_f: "Teplota (°F)", beaufort: "Vítr (Beaufort)",
+    color_by: "Hodnota pro zabarvení", color_by_max: "Nejvyšší hodnota", color_by_average: "Průměrná hodnota", color_by_min: "Nejnižší hodnota",
+    bar_color_mode: "Výplň baru", color_mode_solid: "Jedna barva", color_mode_gradient: "Plynulý přechod",
+    decimals: "Desetinná místa", y_padding_ratio: "Odstup hodnot od okraje grafu",
+    date_format: "Formát data", eu: "Evropský (26. 1.)", intl: "Mezinárodní (26-Jan)",
+    show_x_labels: "Popisky osy X", show_y_labels: "Popisky osy Y", show_y_unit: "Jednotka osy Y",
+    listen_energy_date_selection: "Přebírat období z panelu Energie", collection_key: "Klíč kolekce",
+    shared_period_mode: "Sdílet zobrazení období", default_ws_period: "Výchozí interval",
+    hour: "Po hodinách", day: "Po dnech", week: "Po týdnech", month: "Po měsících",
+    use_trailing: "Klouzavá historie", trailing_periods: "Délka historie v intervalech", debug: "Ladění",
+  },
+  en: {
+    missing: "Missing config – provide an entity.",
+    loading: "Loading statistics…", empty: "No statistics for this period.",
+    fetch_error: "Could not load statistics.",
+    chart: "Minimum, maximum and average chart",
+    chart_help: "Use the left and right arrow keys to select a period. Press Escape to hide the details.",
+    current: "Selected period", comparison: "Comparison period", missing_bin: "No values",
+    min: "Min", max: "Max", avg: "Avg",
+    thresholds: "Color thresholds", add: "Add",
+    remove: "Remove range", lt: "less than", color: "color", choose_color: "Choose color",
+    days: "Days", months: "Months", weeks: "Weeks",
+    name: "Name", entity: "Entity", height: "Chart height", preset: "Style preset",
+    temperature: "Temperature (°C)", temperature_f: "Temperature (°F)", beaufort: "Wind (Beaufort)",
+    color_by: "Statistic for color", color_by_max: "Highest value", color_by_average: "Mean value", color_by_min: "Lowest value",
+    bar_color_mode: "Bar fill", color_mode_solid: "Single color", color_mode_gradient: "Smooth gradient",
+    decimals: "Decimal places", y_padding_ratio: "Chart value padding",
+    date_format: "Date format", eu: "European (26. 1.)", intl: "International (26-Jan)",
+    show_x_labels: "Show X-axis labels", show_y_labels: "Show Y-axis labels", show_y_unit: "Show Y-axis unit",
+    listen_energy_date_selection: "Use the Energy dashboard period", collection_key: "Collection key",
+    shared_period_mode: "Share period display", default_ws_period: "Default interval",
+    hour: "Hourly", day: "Daily", week: "Weekly", month: "Monthly",
+    use_trailing: "Rolling history", trailing_periods: "History length in intervals", debug: "Debugging",
+  },
 };
+const EMPTY_POINTS = Object.freeze([]);
 
-// -------------------- PRESETS DEFINITION --------------------
+function validatedColor(value, fallback = "") {
+  return globalThis.CSS?.supports("color", value) ? value : fallback;
+}
+
+const TEMPERATURE_COLORS = ["#b968f4", "#039be5", "#43a047", "#fdd835", "#fb8c00", "#e53935"];
 const PRESETS = {
-  temperature: [
-    { lt: -15, color: "#b968f4" }, // purple
-    { lt: 0,   color: "#039be5" }, // blue
-    { lt: 20,  color: "#43a047" }, // green
-    { lt: 25,  color: "#fdd835" }, // yellow
-    { lt: 30,  color: "#fb8c00" }, // orange
-    { lt: 999, color: "#e53935" }, // red
-  ],
-  temperature_f: [
-    { lt: 5,   color: "#b968f4" }, // purple (very cold)
-    { lt: 32,  color: "#039be5" }, // blue (freezing)
-    { lt: 68,  color: "#43a047" }, // green (comfortable)
-    { lt: 77,  color: "#fdd835" }, // yellow (warm)
-    { lt: 86,  color: "#fb8c00" }, // orange (hot)
-    { lt: 999, color: "#e53935" }, // red (very hot)
-  ],
+  temperature: [-15, 0, 20, 25, 30, 999].map((lt, index) => ({ lt, color: TEMPERATURE_COLORS[index] })),
+  temperature_f: fahrenheitThresholds(TEMPERATURE_COLORS),
   beaufort: [
     { lt: 1,   color: "#2196F3" }, // 0: Calm
     { lt: 5,   color: "#64B5F6" }, // 1: Light Air
@@ -80,8 +116,6 @@ const pad2 = (n) => String(n).padStart(2, "0");
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // DST-SAFE DATE MATH
-const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
-
 const addHours = (d, n) => {
     const copy = new Date(d);
     copy.setTime(copy.getTime() + n * 3600 * 1000);
@@ -99,18 +133,6 @@ const addMonths = (d, n) => {
     copy.setMonth(copy.getMonth() + n);
     return copy;
 };
-
-const MONTH_ABBR = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-
-function formatDateDM(d, fmt = 'eu') {
-  if (fmt === 'intl') return `${d.getDate()}-${MONTH_ABBR[d.getMonth()]}`;
-  return `${d.getDate()}. ${d.getMonth() + 1}.`;
-}
-function formatDateDMY(d, fmt = 'eu') {
-  if (fmt === 'intl') return `${d.getDate()}-${MONTH_ABBR[d.getMonth()]}-${d.getFullYear()}`;
-  return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`;
-}
-function formatTimeHM(d) { return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 
 function niceTicks(minV, maxV, tickCount = 6) {
   if (!isFinite(minV) || !isFinite(maxV) || minV === maxV) {
@@ -133,17 +155,43 @@ function niceTicks(minV, maxV, tickCount = 6) {
   return { min: niceMin, max: niceMax, step, ticks };
 }
 
-function normalizeThresholds(thresholds) {
-  return (Array.isArray(thresholds) && thresholds.length ? thresholds : PRESETS.temperature)
-    .map((t) => ({ lt: Number(t.lt), color: String(t.color ?? "") }))
-    .filter((t) => isFinite(t.lt) && t.color)
+function resolvePresetThresholds(preset) {
+  return Object.hasOwn(PRESETS, preset) ? PRESETS[preset] : PRESETS.temperature;
+}
+
+function normalizeThresholds(thresholds, preset) {
+  return (Array.isArray(thresholds) && thresholds.length ? thresholds : resolvePresetThresholds(preset))
+    .map((threshold) => {
+      const color = String(threshold?.color ?? "").trim();
+      return {
+        lt: Number(threshold?.lt),
+        color: color && validatedColor(color, "var(--primary-color)"),
+      };
+    })
+    .filter((threshold) => Number.isFinite(threshold.lt) && threshold.color)
     .sort((a, b) => a.lt - b.lt);
 }
 
-function colorForValue(v, thresholds) {
-  if (!isFinite(v)) return "var(--disabled-text-color)";
-  for (const t of thresholds) if (v < t.lt) return t.color;
-  return thresholds.length ? thresholds[thresholds.length - 1].color : "var(--primary-color)";
+function finiteStatistic(value) {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function validPeriod(period) {
+  const value = String(period || "day").toLowerCase();
+  return ["hour", "day", "week", "month"].includes(value) ? value : "day";
+}
+
+function resolvePeriod(basePeriod, periodMode) {
+  const period = validPeriod(basePeriod);
+  return periodMode === "week" && (period === "day" || period === "month") ? "week" : period;
+}
+
+function thresholdColor(value, thresholds) {
+  if (!Number.isFinite(value)) return "var(--disabled-text-color)";
+  const match = thresholds.find(({ lt }) => value < lt);
+  return (match ?? thresholds.at(-1))?.color ?? "var(--primary-color)";
 }
 
 function gradientStopsForRange(minV, maxV, thresholds) {
@@ -153,14 +201,14 @@ function gradientStopsForRange(minV, maxV, thresholds) {
   const span = hi - lo;
   if (span <= 0) return [];
   const stops = [
-    { offset: 0, color: colorForValue(lo, thresholds) },
+    { offset: 0, color: thresholdColor(lo, thresholds) },
   ];
   for (const t of thresholds) {
     if (t.lt > lo && t.lt < hi) {
       stops.push({ offset: ((t.lt - lo) / span) * 100, color: t.color });
     }
   }
-  stops.push({ offset: 100, color: colorForValue(hi, thresholds) });
+  stops.push({ offset: 100, color: thresholdColor(hi, thresholds) });
   return stops;
 }
 
@@ -268,27 +316,6 @@ function estimateBinEnd(points, idx, wsPeriod) {
   return addDays(s, 1);
 }
 
-function formatRangeTitle(start, end, wsPeriod, fmt = 'eu', lang = 'en') {
-  if (!start) return "";
-  if (!end) return formatDateDMY(start, fmt);
-  if (wsPeriod === "hour") {
-    const sameDay = start.toDateString() === end.toDateString();
-    if (sameDay) return `${formatDateDM(start, fmt)} ${formatTimeHM(start)}–${formatTimeHM(end)}`;
-    return `${formatDateDMY(start, fmt)} ${formatTimeHM(start)} – ${formatDateDMY(end, fmt)} ${formatTimeHM(end)}`;
-  }
-  // For day period, show just the single date (the bin end is next day's midnight, not a range)
-  if (wsPeriod === "day") return formatDateDMY(start, fmt);
-  // For month period, show just the month
-  if (wsPeriod === "month") {
-    try {
-      return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(start);
-    } catch { return formatDateDMY(start, fmt); }
-  }
-  // For week period, show the date range
-  const sameDate = start.toDateString() === end.toDateString();
-  return sameDate ? formatDateDMY(start, fmt) : `${formatDateDM(start, fmt)}–${formatDateDM(end, fmt)}`;
-}
-
 function isoWeekYear(d) {
   const date = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   const day = date.getUTCDay() || 7;
@@ -298,40 +325,16 @@ function isoWeekYear(d) {
   return { year: date.getUTCFullYear(), week: weekNo };
 }
 
-function formatHoverHeader(start, end, wsPeriod, fmt = "eu") {
+function formatHoverHeader(start, end, wsPeriod, fmt, lang) {
   if (!start) return { top: "", bottom: "" };
   if (wsPeriod === "week") {
     const w = isoWeekYear(start);
-    return { top: `${w.year} / W${pad2(w.week)}`, bottom: formatRangeTitle(start, end, wsPeriod, fmt) };
+    return { top: `${w.year} / W${pad2(w.week)}`, bottom: dateHoverTitle(start, end, wsPeriod, fmt, lang) };
   }
   if (wsPeriod === "month") {
-    return { top: String(start.getFullYear()), bottom: formatRangeTitle(start, end, wsPeriod, fmt) };
+    return { top: String(start.getFullYear()), bottom: dateHoverTitle(start, end, wsPeriod, fmt, lang) };
   }
-  return { top: formatRangeTitle(start, end, wsPeriod, fmt), bottom: "" };
-}
-
-// --- X-LABEL FORMATTER (Localized) ---
-function formatXLabel(start, wsPeriod, idx, lang = 'cs', fmt = 'eu') {
-  if (!start) return "";
-
-  if (wsPeriod === "month") {
-    const isYearStart = idx === 0 || start.getMonth() === 0;
-    try {
-        if (isYearStart) {
-            return new Intl.DateTimeFormat(lang, { month: 'long', year: 'numeric' }).format(start);
-        } else {
-            return new Intl.DateTimeFormat(lang, { month: 'long' }).format(start);
-        }
-    } catch (e) {
-        return `${pad2(start.getMonth() + 1)}/${String(start.getFullYear()).slice(-2)}`;
-    }
-  }
-
-  if (wsPeriod === "hour") return `${pad2(start.getHours())}:00`;
-  if (wsPeriod === "day") return formatDateDM(start, fmt);
-  if (wsPeriod === "week") return formatDateDM(start, fmt);
-
-  return formatDateDM(start, fmt);
+  return { top: dateHoverTitle(start, end, wsPeriod, fmt, lang), bottom: "" };
 }
 
 // ------------------ MAIN CARD CLASS ------------------
@@ -342,6 +345,7 @@ class MinMaxAvgBarCard extends LitElement {
       _config: {},
       _data: { state: true },
       _err: { state: true },
+      _loading: { state: true },
       _hover: { state: true },
       _size: { state: true },
       _selection: { state: true },
@@ -361,12 +365,12 @@ class MinMaxAvgBarCard extends LitElement {
     this.__ro = null;
     this._energySubscription = null;
     this._energyLookupTimer = null;
+    this._energyLookupExhausted = false;
+    this.__lastFetchKey = "";
     this.__lastCompareFetchKey = "";
-    this.__pendingFetchKey = "";
-    this.__fetchRequestId = 0;
+    this.__pendingStats = new Map();
+    this.__statsRequest = null;
     this.__sharedPeriodHandler = null;
-    this.__pointerGeometry = null;
-    this.__tooltipElement = null;
     this.__activeThresholds = PRESETS.temperature;
     this.__intersectionObserver = null;
     this.__isVisible = typeof IntersectionObserver === "undefined";
@@ -412,7 +416,11 @@ class MinMaxAvgBarCard extends LitElement {
 
       .toggles { display: flex; background: rgba(120,120,120,0.2); border-radius: 16px; padding: 2px; }
       .toggle-btn {
+        appearance: none;
+        background: none;
+        border: 0;
         padding: 4px 12px;
+        font: inherit;
         font-size: 12px;
         font-weight: 500;
         cursor: pointer;
@@ -425,6 +433,10 @@ class MinMaxAvgBarCard extends LitElement {
         color: var(--text-primary-color, #fff);
         box-shadow: 0 1px 3px rgba(0,0,0,0.2);
       }
+      .toggle-btn:focus-visible, .chart:focus-visible {
+        outline: 2px solid var(--primary-color, #039be5);
+        outline-offset: 2px;
+      }
       @media (max-width: 520px) {
         .head { align-items: flex-start; }
         .head-actions { max-width: 100%; }
@@ -432,6 +444,25 @@ class MinMaxAvgBarCard extends LitElement {
       }
 
       .chart { position: relative; height: var(--mmab-height); width: 100%; }
+      .chart-status {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        padding: 16px;
+        color: var(--secondary-text-color);
+        text-align: center;
+        pointer-events: none;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
 
       svg { width: 100%; height: 100%; display: block; overflow: visible; }
       svg text, svg line, svg rect { pointer-events: none; }
@@ -480,12 +511,15 @@ class MinMaxAvgBarCard extends LitElement {
         color: #fff;
         border-radius: 4px;
         padding: 8px;
-        min-width: 150px;
+        box-sizing: border-box;
+        min-width: min(168px, 100%);
+        max-width: 100%;
         transform: translate(-50%, -115%);
         box-shadow: 0 2px 10px rgba(0,0,0,0.3);
         font-size: 12px;
         z-index: 10;
       }
+      .tooltip.below { transform: translate(-50%, 8px); }
       .tt-grid {
         display: grid;
         grid-template-columns: auto auto auto;
@@ -502,7 +536,7 @@ class MinMaxAvgBarCard extends LitElement {
         font-size: 11px;
       }
       .tt-label { opacity: 0.9; }
-      .tt-val { font-weight: 700; text-align: right; white-space: nowrap; }
+      .tt-val { font-weight: 700; text-align: right; overflow-wrap: anywhere; }
       .tt-title { font-weight: 500; margin-bottom: 4px; font-size: 13px; opacity: 0.9; }
       .tt-row { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
       .tt-row .v { font-weight: 700; }
@@ -522,7 +556,7 @@ class MinMaxAvgBarCard extends LitElement {
       show_y_unit: true,
       thresholds: PRESETS.temperature,
       preset: "temperature",
-      color_by: "max",
+      color_by: colorMode(),
       bar_color_mode: "solid",
       listen_energy_date_selection: true,
       collection_key: undefined,
@@ -535,28 +569,44 @@ class MinMaxAvgBarCard extends LitElement {
   setConfig(config) {
     if (!config || !config.entity) throw new Error("entity is required");
     const previousConfig = this._config;
-    this._config = { ...MinMaxAvgBarCard.getStubConfig(), ...config };
-    this.__activeThresholds = normalizeThresholds(this._config.thresholds);
-    if (!this._selection?.wsPeriod) {
-      const p = String(this._config.default_ws_period || "day").toLowerCase();
-      this._selection = { ...(this._selection || {}), wsPeriod: (["hour","day","week","month"].includes(p) ? p : "day") };
+    const previousPeriod = resolvePeriod(this._selection.wsPeriod, this._periodMode);
+    const nextConfig = { ...MinMaxAvgBarCard.getStubConfig(), ...config };
+    nextConfig.thresholds = Array.isArray(config.thresholds) && config.thresholds.length
+      ? config.thresholds
+      : resolvePresetThresholds(nextConfig.preset);
+    this._config = nextConfig;
+    this.__activeThresholds = normalizeThresholds(nextConfig.thresholds, nextConfig.preset);
+
+    const energySourceChanged = previousConfig && (
+      Boolean(previousConfig.listen_energy_date_selection) !== Boolean(nextConfig.listen_energy_date_selection) ||
+      (nextConfig.listen_energy_date_selection && previousConfig.collection_key !== nextConfig.collection_key)
+    );
+    if (energySourceChanged) {
+      this._clearEnergySubscription();
+      this._selection = { startIso: "", endIso: "", wsPeriod: "" };
+      this._compareSelection = { startIso: "", endIso: "", wsPeriod: "" };
     }
-    this._data = null;
-    this._compareData = null;
-    this._err = null;
-    this._loading = false;
-    this.__lastFetchKey = "";
-    this.__lastCompareFetchKey = "";
-    this.__pendingFetchKey = "";
-    this.__fetchRequestId += 1;
-    if (previousConfig && (
-      previousConfig.listen_energy_date_selection !== this._config.listen_energy_date_selection ||
-      previousConfig.collection_key !== this._config.collection_key
-    )) this._clearEnergySubscription();
-    if (this.hass) this._subscribeToEnergy();
-    if (this._config.shared_period_mode) this._setupSharedPeriodMode();
+    if (!this._selection.startIso || !this._selection.endIso) {
+      const wsPeriod = validPeriod(nextConfig.default_ws_period);
+      if (this._selection.wsPeriod !== wsPeriod) this._selection = { ...this._selection, wsPeriod };
+    }
+
+    const nextPeriod = resolvePeriod(this._selection.wsPeriod, this._periodMode);
+    const useTrailing = nextConfig.use_trailing === true;
+    const fetchInputsChanged = !previousConfig || energySourceChanged ||
+      previousConfig.entity !== nextConfig.entity ||
+      previousPeriod !== nextPeriod ||
+      (previousConfig.use_trailing === true) !== useTrailing ||
+      (useTrailing && rollingCount(previousConfig.trailing_periods, previousPeriod) !==
+        rollingCount(nextConfig.trailing_periods, nextPeriod));
+    if (fetchInputsChanged) {
+      this._data = null;
+      this._err = null;
+    }
+    if ((!previousConfig || energySourceChanged) && this.hass) this._subscribeToEnergy();
+    if (nextConfig.shared_period_mode) this._setupSharedPeriodMode();
     else this._teardownSharedPeriodMode();
-    this._fetchStatsIfNeeded();
+    if (fetchInputsChanged) this._fetchStatsIfNeeded();
   }
 
   getCardSize() { return 4; }
@@ -591,8 +641,7 @@ class MinMaxAvgBarCard extends LitElement {
       this.__ro = new ResizeObserver((entries) => {
         const r = entries?.[0]?.contentRect;
         if (!r) return;
-        this.__pointerGeometry = null;
-        const w = Math.max(320, Math.round(r.width));
+        const w = Math.max(60, Math.round(r.width));
         const h = Math.max(240, Math.round(r.height));
         if (w !== this._size.w || h !== this._size.h) this._size = { w, h };
       });
@@ -617,9 +666,7 @@ class MinMaxAvgBarCard extends LitElement {
           try { this.__ro?.disconnect(); } catch {}
           this.__ro = null;
           this._clearEnergySubscription();
-          this.__fetchRequestId += 1;
-          this.__pendingFetchKey = "";
-          this._loading = false;
+          this._cancelStatsUpdate();
           this._hover = null;
           this.requestUpdate();
         }
@@ -640,74 +687,78 @@ class MinMaxAvgBarCard extends LitElement {
     try { this.__intersectionObserver?.disconnect(); } catch {}
     this.__intersectionObserver = null;
     if (typeof IntersectionObserver !== "undefined") this.__isVisible = null;
-    this.__pointerGeometry = null;
-    this.__tooltipElement = null;
     this._clearEnergySubscription();
-    this.__fetchRequestId += 1;
-    this.__pendingFetchKey = "";
-    this._loading = false;
+    this._cancelStatsUpdate();
+    this.__pendingStats.clear();
     this._teardownSharedPeriodMode();
     super.disconnectedCallback();
   }
 
   _clearEnergySubscription() {
-    const collectionUnsub = this._energySubscription;
+    const subscription = this._energySubscription;
     this._energySubscription = null;
-    if (this._energyLookupTimer) {
-      clearInterval(this._energyLookupTimer);
-      this._energyLookupTimer = null;
-    }
+    this._stopEnergyLookup();
+    this._energyLookupExhausted = false;
+    if (subscription) this._unsubscribeEnergy(subscription.unsubscribe);
+  }
+
+  _stopEnergyLookup() {
+    if (this._energyLookupTimer === null) return;
+    clearInterval(this._energyLookupTimer);
+    this._energyLookupTimer = null;
+  }
+
+  async _unsubscribeEnergy(unsubscribe) {
     try {
-      if (typeof collectionUnsub === "function") collectionUnsub();
-      else if (collectionUnsub && typeof collectionUnsub.then === "function") {
-        collectionUnsub.then((unsub) => { if (typeof unsub === "function") unsub(); });
-      }
+      const callback = await unsubscribe;
+      if (typeof callback === "function") await callback();
     } catch (e) { console.warn("[MMAB] Failed to unsubscribe Energy collection:", e); }
   }
 
   updated(changedProps) {
     super.updated(changedProps);
-    if (changedProps.has("hass") || changedProps.has("_config")) {
-        this._subscribeToEnergy();
-        if (!this._data && !this._loading) this._fetchStatsIfNeeded();
+    this._syncChartDetails();
+    if (changedProps.has("hass")) {
+      this._subscribeToEnergy();
+      if (!this._data && !this._loading) this._fetchStatsIfNeeded();
     }
   }
 
-  async _subscribeToEnergy() {
-    if (!this.__isVisible || !this.hass || !this._config?.listen_energy_date_selection) return;
-    try {
-      if (!this._energySubscription) {
-        const collection = getEnergyDataCollection(this.hass, this._config.collection_key);
-        if (collection) {
-          if (this._config.debug) console.info("[MMAB] Subscribing to Energy Collection...");
-          this._energySubscription = collection.subscribe((data) => this._handleEnergyChange(data));
-          this._handleEnergyChange(collection);
-          if (this._energyLookupTimer) {
-            clearInterval(this._energyLookupTimer);
-            this._energyLookupTimer = null;
+  _subscribeToEnergy() {
+    if (!this.__isVisible || !this.hass || !this._config?.listen_energy_date_selection || this._energySubscription) return;
+
+    const collection = getEnergyDataCollection(this.hass, this._config.collection_key);
+    if (typeof collection?.subscribe !== "function") {
+      if (this._energyLookupTimer === null && !this._energyLookupExhausted) {
+        let tries = 0;
+        this._energyLookupTimer = setInterval(() => {
+          if (++tries >= 30) {
+            this._stopEnergyLookup();
+            this._energyLookupExhausted = true;
           }
-        } else if (!this._energyLookupTimer) {
-          let tries = 0;
-          this._energyLookupTimer = setInterval(() => {
-            tries += 1;
-            const laterCollection = getEnergyDataCollection(this.hass, this._config?.collection_key);
-            if (laterCollection) {
-              clearInterval(this._energyLookupTimer);
-              this._energyLookupTimer = null;
-              if (!this._energySubscription) {
-                if (this._config?.debug) console.info("[MMAB] Energy Collection found after wait.");
-                this._energySubscription = laterCollection.subscribe((data) => this._handleEnergyChange(data));
-                this._handleEnergyChange(laterCollection);
-              }
-            } else if (tries >= 30) {
-              clearInterval(this._energyLookupTimer);
-              this._energyLookupTimer = null;
-              if (this._config?.debug) console.info("[MMAB] Energy Collection not found.", energyConnectionKeys(this.hass, this._config?.collection_key));
-            }
-          }, 1000);
-        }
+          this._subscribeToEnergy();
+        }, 1000);
       }
-    } catch (e) { console.warn("[MMAB] Failed to subscribe:", e); }
+      return;
+    }
+
+    this._stopEnergyLookup();
+    const subscription = {};
+    this._energySubscription = subscription;
+    try {
+      if (this._config.debug) console.info("[MMAB] Subscribing to Energy Collection...");
+      subscription.unsubscribe = collection.subscribe((data) => {
+        if (this._energySubscription === subscription) this._handleEnergyChange(data);
+      });
+      if (this._energySubscription === subscription) {
+        this._handleEnergyChange(collection);
+      } else {
+        this._unsubscribeEnergy(subscription.unsubscribe);
+      }
+    } catch (e) {
+      if (this._energySubscription === subscription) this._clearEnergySubscription();
+      console.warn("[MMAB] Failed to subscribe:", e);
+    }
   }
 
   _handleEnergyChange(data) {
@@ -729,29 +780,22 @@ class MinMaxAvgBarCard extends LitElement {
       nextCompare.endIso === (this._compareSelection?.endIso || "") &&
       nextCompare.wsPeriod === (this._compareSelection?.wsPeriod || "");
 
-    if (!same || !sameCompare) {
-      this._selection = nextSel;
-      this._compareSelection = nextCompare;
-      this.__lastFetchKey = "";
-      this.__lastCompareFetchKey = "";
-      this._fetchStatsIfNeeded();
-      this.requestUpdate();
-    }
+    if (!same) this._selection = nextSel;
+    if (!sameCompare) this._compareSelection = nextCompare;
+    if (!same || !sameCompare) this._fetchStatsIfNeeded();
   }
 
   _setPeriodMode(mode) {
       if(this._periodMode === mode) return;
       this._periodMode = mode;
       this._broadcastSharedPeriodMode(mode);
-      this.__lastFetchKey = ""; // Force refetch
-      this.__lastCompareFetchKey = "";
       this._fetchStatsIfNeeded();
       this.requestUpdate();
   }
 
   _setColorBy(mode) {
     if (!["min", "average", "max"].includes(mode)) return;
-    if ((this._config?.color_by || "max") === mode) return;
+    if (colorMode(this._config?.color_by) === mode) return;
     const nextConfig = { ...(this._config || {}), color_by: mode };
     this._config = nextConfig;
     fireEvent(this, "config-changed", { config: nextConfig });
@@ -766,8 +810,6 @@ class MinMaxAvgBarCard extends LitElement {
       if (nextMode !== "day" && nextMode !== "month" && nextMode !== "week") return;
       if (this._periodMode === nextMode) return;
       this._periodMode = nextMode;
-      this.__lastFetchKey = "";
-      this.__lastCompareFetchKey = "";
       this._fetchStatsIfNeeded();
       this.requestUpdate();
     };
@@ -778,8 +820,6 @@ class MinMaxAvgBarCard extends LitElement {
       if (saved === "day" || saved === "month" || saved === "week") {
         if (this._periodMode !== saved) {
           this._periodMode = saved;
-          this.__lastFetchKey = "";
-          this.__lastCompareFetchKey = "";
           this._fetchStatsIfNeeded();
           this.requestUpdate();
         }
@@ -831,7 +871,7 @@ class MinMaxAvgBarCard extends LitElement {
         }
 
         if (foundPoint) {
-            timeline.push({ ...foundPoint, start: new Date(current), isEmpty: false });
+            timeline.push({ ...foundPoint, start: new Date(current) });
         } else {
             timeline.push({
                 start: new Date(current),
@@ -855,19 +895,35 @@ class MinMaxAvgBarCard extends LitElement {
       period: period,
       types: ["mean", "min", "max"],
     });
-    const series = resp?.[entity] || [];
+    const series = Array.isArray(resp?.[entity]) ? resp[entity] : [];
     const fetchedPoints = series
-      .map((p) => ({
-        start: new Date(p.start),
-        min: isFinite(p.min) ? Number(p.min) : null,
-        max: isFinite(p.max) ? Number(p.max) : null,
-        mean: isFinite(p.mean) ? Number(p.mean) : null,
-        isEmpty: false
-      }))
-      .filter((p) => p.start instanceof Date && !isNaN(p.start));
+      .filter((p) => p?.start != null)
+      .map((p) => {
+        const min = finiteStatistic(p.min);
+        const max = finiteStatistic(p.max);
+        const mean = finiteStatistic(p.mean);
+        return { start: new Date(p.start), min, max, mean, isEmpty: min === null && max === null && mean === null };
+      })
+      .filter((p) => Number.isFinite(p.start.getTime()));
 
     const genStart = new Date(startIso);
     return this._generateTimeline(genStart, endIso, period, fetchedPoints);
+  }
+
+  _cancelStatsUpdate() {
+    this.__statsRequest = null;
+    this._loading = false;
+  }
+
+  _loadStats(key, entity, startIso, endIso, period, cfg) {
+    let pending = this.__pendingStats.get(key);
+    if (!pending) {
+      pending = this._fetchStatsForRange(entity, startIso, endIso, period, cfg).finally(() => {
+        if (this.__pendingStats.get(key) === pending) this.__pendingStats.delete(key);
+      });
+      this.__pendingStats.set(key, pending);
+    }
+    return pending;
   }
 
   async _fetchStatsIfNeeded() {
@@ -876,138 +932,64 @@ class MinMaxAvgBarCard extends LitElement {
     const entity = cfg.entity;
     if (!this.hass || !entity) return;
 
-    let basePeriod = String(this._selection?.wsPeriod || cfg.default_ws_period || "day").toLowerCase();
-
-    let fetchPeriod = basePeriod;
-    if (basePeriod === "month") {
-        if (this._periodMode === "week") fetchPeriod = "week";
-        else fetchPeriod = "month";
-    } else if (basePeriod === "day") {
-        if (this._periodMode === "week") fetchPeriod = "week";
-        else fetchPeriod = "day";
-    }
-
-    if (!["hour","day","week","month"].includes(fetchPeriod)) fetchPeriod = "day";
-
-    let startIso = String(this._selection?.startIso || "");
-    let endIso = String(this._selection?.endIso || "");
-
-    // Trailing mode: show last N periods ending at now
-    const useTrailing = cfg.use_trailing === true;
-
-    if (useTrailing || !startIso || !endIso) {
-      const now = new Date();
-      let startDt;
-      let endDt;
-
-      if (useTrailing) {
-        // Default trailing periods based on period type
-        const defaultTrailing = { hour: 24, day: 7, week: 4, month: 12 };
-        const trailingCount = Number(cfg.trailing_periods) || defaultTrailing[fetchPeriod] || 7;
-
-        // End at start of current period (to get complete periods only)
-        if (fetchPeriod === "hour") {
-          endDt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), 0, 0, 0);
-          startDt = addHours(endDt, -trailingCount);
-        } else if (fetchPeriod === "month") {
-          endDt = new Date(now.getFullYear(), now.getMonth(), 1);
-          startDt = addMonths(endDt, -trailingCount);
-        } else if (fetchPeriod === "week") {
-          // Start of current week (Monday)
-          const dayOfWeek = now.getDay();
-          const daysToMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
-          endDt = startOfDay(addDays(now, -daysToMonday));
-          startDt = addDays(endDt, -trailingCount * 7);
-        } else {
-          // day
-          endDt = startOfDay(now);
-          startDt = addDays(endDt, -trailingCount);
-        }
-
-        // Include current (incomplete) period by extending end to now
-        endDt = now;
-
-        startIso = startDt.toISOString();
-        endIso = endDt.toISOString();
-      } else {
-        // Original calendar-based behavior
-        startDt = new Date(now.getFullYear(), now.getMonth(), 1);
-        startIso = startDt.toISOString();
-        endIso = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString();
-      }
-    }
-
-    const mainKey = `${entity}|${fetchPeriod}|${startIso}|${endIso}`;
+    const fetchPeriod = resolvePeriod(this._selection?.wsPeriod || cfg.default_ws_period, this._periodMode);
+    const { startIso, endIso, refreshWindow } = recorderWindow(this._selection, fetchPeriod, cfg, new Date());
+    const mainKey = JSON.stringify([entity, fetchPeriod, startIso, refreshWindow ?? endIso]);
     let compareRange =
       this._compareSelection?.startIso && this._compareSelection?.endIso
         ? { startIso: this._compareSelection.startIso, endIso: this._compareSelection.endIso }
         : null;
     if (compareRange && compareRange.startIso === startIso && compareRange.endIso === endIso) compareRange = null;
-    const compareKey = compareRange ? `${entity}|${fetchPeriod}|${compareRange.startIso}|${compareRange.endIso}` : "";
-    const shouldFetchMain = !(this.__lastFetchKey === mainKey && Array.isArray(this._data) && this._data.length > 0);
-    const shouldFetchCompare = compareRange
-      ? !(this.__lastCompareFetchKey === compareKey && Array.isArray(this._compareData) && this._compareData.length > 0)
-      : false;
+    const compareKey = compareRange
+      ? JSON.stringify([entity, fetchPeriod, compareRange.startIso, compareRange.endIso])
+      : "";
+    const requestKey = JSON.stringify([mainKey, compareKey]);
+    if (this.__statsRequest?.key === requestKey) return;
 
-    if (!compareRange && (this._compareData || this.__lastCompareFetchKey)) {
+    const shouldFetchMain = this.__lastFetchKey !== mainKey || !Array.isArray(this._data);
+    if (this.__lastCompareFetchKey !== compareKey) {
       this._compareData = null;
       this.__lastCompareFetchKey = "";
-      this.requestUpdate();
     }
-
-    if (!shouldFetchMain && !shouldFetchCompare) return;
-
-    const requestKey = `${mainKey}|${compareKey}`;
-    if (this.__pendingFetchKey === requestKey) return;
-    const requestId = ++this.__fetchRequestId;
-    this.__pendingFetchKey = requestKey;
+    const shouldFetchCompare = compareKey !== "" && !Array.isArray(this._compareData);
+    if (!shouldFetchMain && !shouldFetchCompare) {
+      this._cancelStatsUpdate();
+      this._err = null;
+      return;
+    }
+    const request = { key: requestKey };
+    this.__statsRequest = request;
 
     this._loading = true;
     this._err = null;
 
-    try {
-      const mainPromise = shouldFetchMain
-        ? this._fetchStatsForRange(entity, startIso, endIso, fetchPeriod, cfg)
-        : Promise.resolve(null);
-      const comparePromise = compareRange && shouldFetchCompare
-        ? this._fetchStatsForRange(entity, compareRange.startIso, compareRange.endIso, fetchPeriod, cfg)
-            .then((data) => ({ data, error: null }))
-            .catch((error) => ({ data: null, error }))
-        : Promise.resolve(null);
-      const [fullTimeline, compareResult] = await Promise.all([mainPromise, comparePromise]);
-      if (requestId !== this.__fetchRequestId) return;
-
-      if (fullTimeline) {
-        this._data = fullTimeline;
-        this.__lastFetchKey = mainKey;
-      }
-
-      if (compareResult) {
-        if (compareResult.error) {
-          this._compareData = null;
-          this.__lastCompareFetchKey = "";
-          console.warn("[MMAB] compare fetch error", compareResult.error);
-        } else {
-          this._compareData = compareResult.data;
-          this.__lastCompareFetchKey = compareKey;
-        }
-      } else if (!compareRange) {
-        this._compareData = null;
-        this.__lastCompareFetchKey = "";
-      }
-
-      if (requestId !== this.__fetchRequestId) return;
-      this.__pendingFetchKey = "";
-      this._loading = false;
-      this.requestUpdate();
-    } catch (e) {
-      if (requestId !== this.__fetchRequestId) return;
-      this.__pendingFetchKey = "";
-      this._loading = false;
-      this._err = String(e?.message || e);
-      console.warn("[MMAB] fetch error", e);
-      this.requestUpdate();
-    }
+    const mainPromise = shouldFetchMain
+      ? this._loadStats(mainKey, entity, startIso, endIso, fetchPeriod, cfg)
+          .then((data) => {
+            if (this.__statsRequest !== request) return;
+            this._data = data;
+            this.__lastFetchKey = mainKey;
+          })
+          .catch((error) => {
+            if (this.__statsRequest !== request) return;
+            this._err = String(error?.message || error);
+            console.warn("[MMAB] fetch error", error);
+          })
+      : null;
+    const comparePromise = shouldFetchCompare
+      ? this._loadStats(compareKey, entity, compareRange.startIso, compareRange.endIso, fetchPeriod, cfg)
+          .then((data) => {
+            if (this.__statsRequest !== request) return;
+            this._compareData = data;
+            this.__lastCompareFetchKey = compareKey;
+          })
+          .catch((error) => {
+            if (this.__statsRequest !== request) return;
+            console.warn("[MMAB] compare fetch error", error);
+          })
+      : null;
+    await Promise.all([mainPromise, comparePromise]);
+    if (this.__statsRequest === request) this._cancelStatsUpdate();
   }
 
   _computePlotGeometry(W, H) {
@@ -1029,99 +1011,177 @@ class MinMaxAvgBarCard extends LitElement {
     return { x0, y0, plotW, plotH, n, barStep, barW, barXPad };
   }
 
-  _onMove(ev) {
-    if (!Array.isArray(this._data) || !this._data.length) return;
-    let pointerGeometry = this.__pointerGeometry;
-    if (!pointerGeometry) {
-      const rect = ev.currentTarget.getBoundingClientRect();
-      const W = Math.max(500, this._size?.w || rect.width);
-      pointerGeometry = {
-        rect,
-        scaleX: W / rect.width,
-        plot: this._computePlotGeometry(W, Math.max(240, this._size?.h || rect.height)),
-      };
-      this.__pointerGeometry = pointerGeometry;
-    }
-    const geom = pointerGeometry.rect;
-    const x = ev.clientX - geom.left;
-    const y = ev.clientY - geom.top;
-    const X = x * pointerGeometry.scaleX;
-    const plot = pointerGeometry.plot;
-    const { x0, plotW, n, barStep } = plot;
-    if (X < x0 || X > x0 + plotW) { this._hover = null; return; }
-    const idx = clamp(Math.floor((X - x0) / barStep), 0, n - 1);
-    if (this._hover?.idx === idx) {
-      this._hover.px = x;
-      this._hover.py = y;
-      const tooltip = this.__tooltipElement?.isConnected
-        ? this.__tooltipElement
-        : (this.__tooltipElement = this.renderRoot?.querySelector(".tooltip"));
-      if (tooltip) {
-        tooltip.style.left = `${x}px`;
-        tooltip.style.top = `${y}px`;
+  _chartStatistics(data, compareData) {
+    const previous = this.__chartStatistics;
+    if (previous?.data === data && previous.compareData === compareData) return previous;
+    let min = Infinity;
+    let max = -Infinity;
+    for (const series of [data, compareData]) {
+      for (const point of series) {
+        if (point.isEmpty) continue;
+        for (const value of [point.min, point.max, point.mean]) {
+          if (Number.isFinite(value)) {
+            min = Math.min(min, value);
+            max = Math.max(max, value);
+          }
+        }
       }
+    }
+    const hasValid = Number.isFinite(min);
+    this.__chartStatistics = {
+      data,
+      compareData,
+      min: hasValid ? min : 0,
+      max: hasValid ? max : 1,
+      hasValid,
+      hasCompare: compareData.some((point) => !point.isEmpty),
+    };
+    return this.__chartStatistics;
+  }
+
+  _chartHover() {
+    return this._hover?.timeline === this._data ? this._hover : null;
+  }
+
+  _setChartHover(idx, px, py, input) {
+    const hover = this._chartHover();
+    if (hover?.idx === idx && hover.input === input) {
+      hover.px = px;
+      hover.py = py;
+      this._positionChartTooltip(hover);
       return;
     }
-    this._hover = { idx, px: x, py: y };
+    this._hover = { idx, px, py, input, timeline: this._data };
   }
-  _onLeave() {
-    this.__pointerGeometry = null;
-    this.__tooltipElement = null;
-    this._hover = null;
+
+  _positionChartTooltip(hover) {
+    const bounds = this.__tooltipBounds;
+    if (!bounds) return;
+    const { element, chartWidth, chartHeight, width, height } = bounds;
+    const halfWidth = Math.min(width, chartWidth) / 2;
+    const below = hover.py < height * 1.15 && hover.py + height + 8 <= chartHeight;
+    element.style.left = `${clamp(hover.px, halfWidth, chartWidth - halfWidth)}px`;
+    element.style.top = `${below ? hover.py : Math.max(hover.py, height * 1.15)}px`;
+    element.classList.toggle("below", below);
+  }
+
+  _syncChartDetails() {
+    const hover = this._chartHover();
+    const active = hover ? this.renderRoot.querySelector(`.bar[data-bin="${hover.idx}"]`) : null;
+    if (active !== this.__activeBar) {
+      this.__activeBar?.classList.remove("active");
+      active?.classList.add("active");
+      this.__activeBar = active;
+    }
+    const element = hover ? this.renderRoot.querySelector(".tooltip") : null;
+    this.__tooltipBounds = element ? {
+      element,
+      chartWidth: element.parentElement.clientWidth,
+      chartHeight: element.parentElement.clientHeight,
+      width: element.offsetWidth,
+      height: element.offsetHeight,
+    } : null;
+    if (hover) this._positionChartTooltip(hover);
+  }
+
+  _onChartPointer(ev) {
+    const touch = ev.pointerType === "touch";
+    if (touch !== (ev.type === "pointerup") || !this._data?.length) return;
+    const chart = ev.currentTarget;
+    const rect = chart.getBoundingClientRect();
+    const { width, height } = chart.querySelector("svg").viewBox.baseVal;
+    const scale = Math.min(rect.width / width, rect.height / height);
+    if (!scale) return;
+    const px = ev.clientX - rect.left;
+    const py = ev.clientY - rect.top;
+    const x = (px - (rect.width - width * scale) / 2) / scale;
+    const y = (py - (rect.height - height * scale) / 2) / scale;
+    const { x0, y0, plotW, plotH, n, barStep } = this._computePlotGeometry(width, height);
+    if (x < x0 || x > x0 + plotW || y < y0 || y > y0 + plotH) {
+      if (touch || this._chartHover()?.input === "pointer") this._hover = null;
+      return;
+    }
+    const idx = clamp(Math.floor((x - x0) / barStep), 0, n - 1);
+    if (touch && this._chartHover()?.idx === idx && this._hover.input === "touch") {
+      this._hover = null;
+      return;
+    }
+    this._setChartHover(idx, px, py, touch ? "touch" : "pointer");
+  }
+
+  _selectChartBin(chart, idx) {
+    const svgElement = chart.querySelector("svg");
+    const { width, height } = svgElement.viewBox.baseVal;
+    const { x0, y0, barStep } = this._computePlotGeometry(width, height);
+    const rect = svgElement.getBoundingClientRect();
+    const scale = Math.min(rect.width / width, rect.height / height);
+    const x = (rect.width - width * scale) / 2 + (x0 + (idx + 0.5) * barStep) * scale;
+    const y = (rect.height - height * scale) / 2 + y0 * scale;
+    this._setChartHover(idx, x, y, "keyboard");
+  }
+
+  _onChartFocus(ev) {
+    if (this._data?.length && ev.currentTarget.matches(":focus-visible")) {
+      this._selectChartBin(ev.currentTarget, 0);
+    }
+  }
+
+  _onChartKey(ev) {
+    const length = this._data?.length;
+    if (!length) return;
+    const current = this._chartHover()?.idx;
+    let idx;
+    switch (ev.key) {
+      case "ArrowLeft": idx = (current ?? 1) - 1; break;
+      case "ArrowRight": idx = (current ?? -1) + 1; break;
+      case "Home": idx = 0; break;
+      case "End": idx = length - 1; break;
+      case "Escape":
+        if (this._chartHover()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          this._hover = null;
+        }
+        return;
+      default: return;
+    }
+    ev.preventDefault();
+    this._selectChartBin(ev.currentTarget, clamp(idx, 0, length - 1));
   }
 
   render() {
     const cfg = this._config || {};
-    const lang = (cfg.language || "cs").toLowerCase();
-    const dateFmt = (cfg.date_format || "eu").toLowerCase();
+    const lang = String(cfg.language || "cs").toLowerCase() === "en" ? "en" : "cs";
+    const dateFmt = String(cfg.date_format || "eu").toLowerCase();
     const i18n = STRINGS[lang] || STRINGS.cs;
     if (!cfg.entity) return html`<ha-card><div class="wrap"><div class="err">${i18n.missing}</div></div></ha-card>`;
-    const height = Number(cfg.height || 320);
+    const configuredHeight = Number(cfg.height);
+    const height = Number.isFinite(configuredHeight) && configuredHeight > 0 ? configuredHeight : 320;
     if (!this.__isVisible) {
       return html`<ha-card aria-hidden="true"><div style="height:${height + 68}px"></div></ha-card>`;
     }
     const st = this._stateObj(cfg.entity);
     const unit = this._unit(cfg.entity);
     const title = cfg.name || (st?.attributes?.friendly_name ?? cfg.entity);
-    const decimals = Number.isFinite(Number(cfg.decimals)) ? Number(cfg.decimals) : 1;
+    const decimals = Number.isFinite(Number(cfg.decimals)) ? clamp(Math.trunc(Number(cfg.decimals)), 0, 100) : 1;
 
-    const data = Array.isArray(this._data) ? this._data : [];
-    const compareData = Array.isArray(this._compareData) ? this._compareData : [];
-    const hasCompare = compareData.some((p) => !p.isEmpty && isFinite(p.min) && isFinite(p.max));
+    const data = Array.isArray(this._data) ? this._data : EMPTY_POINTS;
+    const compareData = Array.isArray(this._compareData) ? this._compareData : EMPTY_POINTS;
+    const { min, max, hasValid, hasCompare } = this._chartStatistics(data, compareData);
 
-    const basePeriod = String(this._selection?.wsPeriod || cfg.default_ws_period || "day").toLowerCase();
-    let displayPeriod = basePeriod;
-    if (basePeriod === "month") {
-        displayPeriod = this._periodMode === "week" ? "week" : "month";
-    } else if (basePeriod === "day") {
-        displayPeriod = this._periodMode === "week" ? "week" : "day";
-    }
+    const basePeriod = validPeriod(this._selection?.wsPeriod || cfg.default_ws_period);
+    const displayPeriod = resolvePeriod(basePeriod, this._periodMode);
 
     const showToggle = basePeriod === "day" || basePeriod === "month";
     const primaryToggleMode = basePeriod === "day" ? "day" : "month";
     const primaryToggleLabel = basePeriod === "day" ? i18n.days : i18n.months;
 
-    let vMin = Infinity, vMax = -Infinity;
-    let hasValid = false;
-    const applyRange = (p) => {
-      vMin = Math.min(vMin, p.min);
-      vMax = Math.max(vMax, p.max);
-      hasValid = true;
-    };
-    for (const p of data) {
-      if (!p.isEmpty && isFinite(p.min) && isFinite(p.max)) applyRange(p);
-    }
-    for (const p of compareData) {
-      if (!p.isEmpty && isFinite(p.min) && isFinite(p.max)) applyRange(p);
-    }
-    if (!hasValid) { vMin = 0; vMax = 1; }
-
     const padRatio = Number(cfg.y_padding_ratio ?? 0.08);
-    const span = (vMax - vMin) || 1;
-    vMin -= span * padRatio;
-    vMax += span * padRatio;
+    const span = (max - min) || 1;
+    const vMin = min - span * padRatio;
+    const vMax = max + span * padRatio;
 
-    const W = Math.max(500, this._size?.w || 900);
+    const W = Math.max(60, this._size?.w || 900);
     const H = Math.max(240, this._size?.h || 320);
     const plot = this._computePlotGeometry(W, H);
     const { x0, y0, plotW, plotH, n, barStep, barW, barXPad } = plot;
@@ -1145,7 +1205,7 @@ class MinMaxAvgBarCard extends LitElement {
     const wantYLabels = cfg.show_y_labels !== false;
     const showYUnit = cfg.show_y_unit !== false;
 
-    const xLabelEvery = (() => {
+    const regularLabelStep = (() => {
       if (displayPeriod === "hour") return 4;
       if (displayPeriod === "day") return 4;
       if (displayPeriod === "month") return 1;
@@ -1155,21 +1215,35 @@ class MinMaxAvgBarCard extends LitElement {
       }
       return 4;
     })();
+    const labelWidth = displayPeriod === "month" ? 85 : 38;
+    const xLabelEvery = W < 500 ? Math.max(regularLabelStep, Math.ceil(labelWidth / barStep)) : regularLabelStep;
 
-    const hover = this._hover;
+    const hover = this._chartHover();
     const hoverPoint = (hover && data[hover.idx]) ? data[hover.idx] : null;
     const comparePoint = (hover && compareData[hover.idx]) ? compareData[hover.idx] : null;
     const isHoverValid = hoverPoint && !hoverPoint.isEmpty;
     const isCompareValid = comparePoint && !comparePoint.isEmpty;
     const binEnd = isHoverValid ? estimateBinEnd(data, hover.idx, displayPeriod) : null;
     const compareBinEnd = isCompareValid ? estimateBinEnd(compareData, hover.idx, displayPeriod) : null;
-    const mainHeader = isHoverValid ? formatHoverHeader(hoverPoint.start, binEnd, displayPeriod, dateFmt) : { top: "", bottom: "" };
-    const compareHeader = isCompareValid ? formatHoverHeader(comparePoint.start, compareBinEnd, displayPeriod, dateFmt) : { top: "", bottom: "" };
-    const fmtVal = (v) => (isFinite(v) ? Number(v).toFixed(decimals) : "–");
+    const mainHeader = isHoverValid ? formatHoverHeader(hoverPoint.start, binEnd, displayPeriod, dateFmt, lang) : { top: "", bottom: "" };
+    const compareHeader = isCompareValid ? formatHoverHeader(comparePoint.start, compareBinEnd, displayPeriod, dateFmt, lang) : { top: "", bottom: "" };
+    const fmtVal = (v) => Number.isFinite(v) ? `${v.toFixed(decimals)}${unit ? ` ${unit}` : ""}` : "–";
+    const tooltipRows = isHoverValid || isCompareValid ? detailRows(i18n, hoverPoint, comparePoint, fmtVal) : [];
+    const describePoint = (label, point, { top, bottom }) => {
+      if (!point || point.isEmpty) return `${label}: ${i18n.missing_bin}.`;
+      const statistics = detailRows(i18n, point, null, fmtVal).map(({ label, value }) => `${label}: ${value}.`);
+      return [`${label}: ${top} ${bottom}.`, ...statistics].join(" ");
+    };
+    const description = hover?.input === "keyboard"
+      ? [
+          describePoint(i18n.current, hoverPoint, mainHeader),
+          hasCompare ? describePoint(i18n.comparison, comparePoint, compareHeader) : "",
+        ].join(" ")
+      : "";
+    const chartStatus = this._loading ? i18n.loading : (!hasValid && !this._err ? i18n.empty : "");
 
-    // Pass explicit thresholds and color_by setting
     const activeThresholds = this.__activeThresholds;
-    const colorBy = ["max", "average", "min"].includes(cfg.color_by) ? cfg.color_by : "max";
+    const colorBy = colorMode(cfg.color_by);
     const useGradientFill = cfg.bar_color_mode === "gradient";
     const chartGradientStops = useGradientFill
       ? gradientStopsForRange(ticksInfo.min, ticksInfo.max, activeThresholds)
@@ -1183,36 +1257,45 @@ class MinMaxAvgBarCard extends LitElement {
             <div class="title" title="${title}">${title}</div>
 
             <div class="head-actions">
-              <div class="toggles">
-                <div class="toggle-btn ${colorBy === 'min' ? 'active' : ''}"
-                     @click=${() => this._setColorBy('min')}>${i18n.min}</div>
-                <div class="toggle-btn ${colorBy === 'average' ? 'active' : ''}"
-                     @click=${() => this._setColorBy('average')}>${i18n.avg}</div>
-                <div class="toggle-btn ${colorBy === 'max' ? 'active' : ''}"
-                     @click=${() => this._setColorBy('max')}>${i18n.max}</div>
+              <div class="toggles" role="group" aria-label=${i18n.color_by}>
+                <button type="button" class="toggle-btn ${colorBy === 'min' ? 'active' : ''}"
+                        aria-pressed=${colorBy === "min"} @click=${() => this._setColorBy('min')}>${i18n.min}</button>
+                <button type="button" class="toggle-btn ${colorBy === 'average' ? 'active' : ''}"
+                        aria-pressed=${colorBy === "average"} @click=${() => this._setColorBy('average')}>${i18n.avg}</button>
+                <button type="button" class="toggle-btn ${colorBy === 'max' ? 'active' : ''}"
+                        aria-pressed=${colorBy === "max"} @click=${() => this._setColorBy('max')}>${i18n.max}</button>
               </div>
               ${showToggle ? html`
-                <div class="toggles">
-                  <div class="toggle-btn ${displayPeriod === primaryToggleMode ? 'active' : ''}"
-                       @click=${() => this._setPeriodMode(primaryToggleMode)}>${primaryToggleLabel}</div>
-                  <div class="toggle-btn ${this._periodMode === 'week' ? 'active' : ''}"
-                       @click=${() => this._setPeriodMode('week')}>${i18n.weeks}</div>
+                <div class="toggles" role="group" aria-label=${i18n.default_ws_period}>
+                  <button type="button" class="toggle-btn ${displayPeriod === primaryToggleMode ? 'active' : ''}"
+                          aria-pressed=${displayPeriod === primaryToggleMode} @click=${() => this._setPeriodMode(primaryToggleMode)}>${primaryToggleLabel}</button>
+                  <button type="button" class="toggle-btn ${displayPeriod === 'week' ? 'active' : ''}"
+                          aria-pressed=${displayPeriod === "week"} @click=${() => this._setPeriodMode('week')}>${i18n.weeks}</button>
                 </div>
               ` : nothing}
             </div>
           </div>
 
-          ${this._err ? html`<div class="err">${this._err}</div>` : nothing}
+          ${this._err ? html`<div class="err" role="status">${i18n.fetch_error}</div>` : nothing}
 
           <div class="chart"
-               @mousemove=${this._onMove}
-               @mouseleave=${this._onLeave}>
-            <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Min max avg bar chart">
+               role="group"
+               aria-label=${`${i18n.chart}: ${title}`}
+               aria-describedby=${hasValid ? "chart-help" : nothing}
+               tabindex=${hasValid ? "0" : nothing}
+               @pointermove=${this._onChartPointer}
+               @pointerup=${this._onChartPointer}
+               @pointerleave=${() => { if (this._chartHover()?.input === "pointer") this._hover = null; }}
+               @focus=${this._onChartFocus}
+               @blur=${() => { if (this._chartHover()?.input === "keyboard") this._hover = null; }}
+               @keydown=${this._onChartKey}>
+            <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
+              ${guard([data, compareData, W, H, cfg, activeThresholds, displayPeriod, unit], () => svg`
               ${gradientFill ? svg`
                 <defs>
                   <linearGradient id="mmab-chart-gradient" gradientUnits="userSpaceOnUse"
                                   x1="0" y1="${yFor(ticksInfo.min)}" x2="0" y2="${yFor(ticksInfo.max)}">
-                    ${chartGradientStops.map((s) => svg`<stop offset="${s.offset}%" stop-color="${s.color}"></stop>`)}
+                    ${chartGradientStops.map((s) => svg`<stop offset="${s.offset}%" style=${styleMap({ color: s.color })} stop-color="currentColor"></stop>`)}
                   </linearGradient>
                 </defs>
               ` : nothing}
@@ -1240,24 +1323,23 @@ class MinMaxAvgBarCard extends LitElement {
               ${hasCompare ? data.map((p, i) => {
                 const cp = compareData[i];
                 if (!cp || cp.isEmpty) return nothing;
-                const minV = isFinite(cp.min) ? cp.min : null;
-                const maxV = isFinite(cp.max) ? cp.max : null;
-                const avgV = isFinite(cp.mean) ? cp.mean : null;
+                const minV = Number.isFinite(cp.min) ? cp.min : null;
+                const maxV = Number.isFinite(cp.max) ? cp.max : null;
+                const avgV = Number.isFinite(cp.mean) ? cp.mean : null;
                 if (minV == null || maxV == null) return nothing;
 
                 const bx = barXCompare(i);
-                const colorValue = colorBy === "min" ? minV : (colorBy === "average" ? (avgV ?? maxV) : maxV);
-                const color = colorForValue(colorValue, activeThresholds);
+                const color = thresholdColor(readingForColor(cp, colorBy), activeThresholds);
                 const yTop = yFor(maxV);
                 const yBot = yFor(minV);
                 const h = Math.max(2, yBot - yTop);
                 const rx = Number(cfg.bar_radius ?? 4);
                 const avgY = (avgV == null) ? null : yFor(avgV);
-                const fill = gradientFill || color;
+                const fill = gradientFill || "currentColor";
 
                 return svg`
                   <rect class="compareBar" x="${bx}" y="${yTop}" width="${slotBarW}" height="${h}"
-                        fill="${fill}" stroke="${color}" rx="${rx}" ry="${rx}"></rect>
+                        style=${styleMap({ color })} fill="${fill}" stroke="currentColor" rx="${rx}" ry="${rx}"></rect>
                   ${avgY == null ? nothing : svg`
                     <line class="avgLineCompare" x1="${bx + 2}" y1="${avgY}" x2="${bx + slotBarW - 2}" y2="${avgY}"></line>
                   `}
@@ -1266,26 +1348,23 @@ class MinMaxAvgBarCard extends LitElement {
 
               ${data.map((p, i) => {
                 if (p.isEmpty) return nothing;
-                const minV = isFinite(p.min) ? p.min : null;
-                const maxV = isFinite(p.max) ? p.max : null;
-                const avgV = isFinite(p.mean) ? p.mean : null;
+                const minV = Number.isFinite(p.min) ? p.min : null;
+                const maxV = Number.isFinite(p.max) ? p.max : null;
+                const avgV = Number.isFinite(p.mean) ? p.mean : null;
                 if (minV == null || maxV == null) return nothing;
 
                 const bx = barXMain(i);
-                // Determine which value to use for color based on config
-                const colorValue = colorBy === "min" ? minV : (colorBy === "average" ? (avgV ?? maxV) : maxV);
-                const color = colorForValue(colorValue, activeThresholds);
+                const color = thresholdColor(readingForColor(p, colorBy), activeThresholds);
                 const yTop = yFor(maxV);
                 const yBot = yFor(minV);
                 const h = Math.max(2, yBot - yTop);
                 const rx = Number(cfg.bar_radius ?? 4);
                 const avgY = (avgV == null) ? null : yFor(avgV);
-                const isActive = hover && hover.idx === i;
-                const fill = gradientFill || color;
+                const fill = gradientFill || "currentColor";
 
                 return svg`
-                  <rect class="bar ${isActive ? 'active' : ''}" x="${bx}" y="${yTop}" width="${slotBarW}" height="${h}"
-                        fill="${fill}" stroke="${color}" rx="${rx}" ry="${rx}"></rect>
+                  <rect class="bar" data-bin=${i} x="${bx}" y="${yTop}" width="${slotBarW}" height="${h}"
+                        style=${styleMap({ color })} fill="${fill}" stroke="currentColor" rx="${rx}" ry="${rx}"></rect>
                   ${avgY == null ? nothing : svg`
                     <line class="avgLine" x1="${bx + 2}" y1="${avgY}" x2="${bx + slotBarW - 2}" y2="${avgY}"></line>
                   `}
@@ -1295,8 +1374,9 @@ class MinMaxAvgBarCard extends LitElement {
               ${wantXLabels ? data.map((p, i) => {
                 if (i % xLabelEvery !== 0) return nothing;
                 const bxCenter = x0 + i * barStep + barStep / 2;
-                return svg`<text class="xText" x="${bxCenter}" y="${y0 + plotH + 16}" text-anchor="middle">${formatXLabel(p.start, displayPeriod, i, lang, dateFmt)}</text>`;
+                return svg`<text class="xText" x="${bxCenter}" y="${y0 + plotH + 16}" text-anchor="middle">${dateAxisLabel(p.start, displayPeriod, i, lang, dateFmt)}</text>`;
               }) : nothing}
+              `)}
 
               ${hover ? (() => {
                  const hx = x0 + hover.idx * barStep + barStep / 2;
@@ -1305,9 +1385,12 @@ class MinMaxAvgBarCard extends LitElement {
 
               <rect class="overlay" x="${x0}" y="${y0}" width="${plotW}" height="${plotH}"></rect>
             </svg>
+            <span id="chart-help" class="sr-only">${i18n.chart_help}</span>
+            <span class="sr-only" aria-live="polite">${description}</span>
+            <div class=${chartStatus ? "chart-status" : "sr-only"} role="status">${chartStatus}</div>
 
             ${(isHoverValid || (hasCompare && isCompareValid)) ? html`
-              <div class="tooltip" style="left:${hover.px}px; top:${hover.py}px">
+              <div class="tooltip" aria-hidden="true">
                 ${hasCompare && isCompareValid ? html`
                   <div class="tt-grid">
                     <div></div>
@@ -1318,22 +1401,18 @@ class MinMaxAvgBarCard extends LitElement {
                       <div class="tt-sub">${mainHeader.bottom || ""}</div>
                       <div class="tt-sub">${compareHeader.bottom || ""}</div>
                     ` : nothing}
-                    <div class="tt-label">${i18n.max}</div>
-                    <div class="tt-val">${fmtVal(hoverPoint?.max)}${unit ? ` ${unit}` : ""}</div>
-                    <div class="tt-val">${fmtVal(comparePoint?.max)}${unit ? ` ${unit}` : ""}</div>
-                    <div class="tt-label">${i18n.avg}</div>
-                    <div class="tt-val">${fmtVal(hoverPoint?.mean)}${unit ? ` ${unit}` : ""}</div>
-                    <div class="tt-val">${fmtVal(comparePoint?.mean)}${unit ? ` ${unit}` : ""}</div>
-                    <div class="tt-label">${i18n.min}</div>
-                    <div class="tt-val">${fmtVal(hoverPoint?.min)}${unit ? ` ${unit}` : ""}</div>
-                    <div class="tt-val">${fmtVal(comparePoint?.min)}${unit ? ` ${unit}` : ""}</div>
+                    ${tooltipRows.map(({ label, value, comparisonValue }) => html`
+                      <div class="tt-label">${label}</div>
+                      <div class="tt-val">${value}</div>
+                      <div class="tt-val">${comparisonValue}</div>
+                    `)}
                   </div>
                 ` : html`
                   <div class="tt-title">${mainHeader.top || ""}</div>
                   ${mainHeader.bottom ? html`<div class="tt-row"><span class="k">${mainHeader.bottom}</span></div>` : nothing}
-                  <div class="tt-row"><span class="k">${i18n.max}</span><span class="v">${fmtVal(hoverPoint.max)}${unit ? ` ${unit}` : ""}</span></div>
-                  <div class="tt-row"><span class="k">${i18n.avg}</span><span class="v">${fmtVal(hoverPoint.mean)}${unit ? ` ${unit}` : ""}</span></div>
-                  <div class="tt-row"><span class="k">${i18n.min}</span><span class="v">${fmtVal(hoverPoint.min)}${unit ? ` ${unit}` : ""}</span></div>
+                  ${tooltipRows.map(({ label, value }) => html`
+                    <div class="tt-row"><span class="k">${label}</span><span class="v">${value}</span></div>
+                  `)}
                 `}
               </div>
             ` : nothing}
@@ -1344,88 +1423,135 @@ class MinMaxAvgBarCard extends LitElement {
   }
   static getConfigElement() { return document.createElement("minmax-avg-bar-card-editor"); }
 }
-function cssColorToHex(colorStr, scopeEl) { try { const probe = document.createElement("span"); probe.style.position = "absolute"; probe.style.left = "-9999px"; probe.style.top = "-9999px"; probe.style.opacity = "0"; probe.style.color = String(colorStr || ""); (scopeEl?.shadowRoot || document.body).appendChild(probe); const cs = getComputedStyle(probe).color; probe.remove(); const m = cs.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i); if (!m) return ""; const toHex = (n) => String(n.toString(16)).padStart(2, "0"); return `#${toHex(Number(m[1]))}${toHex(Number(m[2]))}${toHex(Number(m[3]))}`; } catch { return ""; } }
+function cssColorToHex(color, scope) {
+  if (/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(color)) return color.slice(0, 7);
+  if (/^#[0-9a-f]{3,4}$/i.test(color)) {
+    return `#${[...color.slice(1, 4)].map((digit) => digit + digit).join("")}`;
+  }
+  const rgb = color.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,[^)]+)?\s*\)$/i);
+  if (rgb && rgb.slice(1).every((part) => Number(part) <= 255)) {
+    return `#${rgb.slice(1).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}`;
+  }
+  if (!color || !scope) return "";
+  const probe = document.createElement("span");
+  probe.hidden = true;
+  probe.style.color = color;
+  scope.appendChild(probe);
+  try {
+    const match = getComputedStyle(probe).color.match(/^rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+    return match ? `#${match.slice(1).map((part) => Number(part).toString(16).padStart(2, "0")).join("")}` : "";
+  } finally {
+    probe.remove();
+  }
+}
+
 class MinMaxAvgBarCardEditor extends LitElement {
   static get properties() { return { hass: {}, _config: {} }; }
-  setConfig(config) { this._config = { ...(config || {}) }; if (!Array.isArray(this._config.thresholds)) this._config.thresholds = PRESETS.temperature; if (this._config.listen_energy_date_selection === undefined) this._config.listen_energy_date_selection = true; }
+  setConfig(config) {
+    this._config = { ...config };
+    if (!Array.isArray(this._config.thresholds)) this._config.thresholds = resolvePresetThresholds(this._config.preset);
+    if (this._config.listen_energy_date_selection === undefined) this._config.listen_energy_date_selection = true;
+  }
+
+  get _labels() {
+    return String(this._config?.language || "").toLowerCase() === "en" ? STRINGS.en : STRINGS.cs;
+  }
+
+  _computeLabel = (schema) => this._labels[schema.name] || schema.name;
 
   _valueChanged(ev) {
     ev.stopPropagation();
-    let newConfig = ev.detail.value;
+    let newConfig = ev.detail?.value;
+    if (!newConfig || typeof newConfig !== "object") return;
 
-    // --- TEMPLATE LOADER LOGIC ---
     const oldPreset = this._config?.preset;
-    const newPreset = newConfig?.preset;
+    const newPreset = newConfig.preset;
 
     if (newPreset && newPreset !== oldPreset) {
-        const template = PRESETS[newPreset] || PRESETS.temperature;
-        newConfig = { ...newConfig, thresholds: template.map(t => ({...t})) };
+      const template = resolvePresetThresholds(newPreset);
+      newConfig = { ...newConfig, thresholds: template.map((threshold) => ({ ...threshold })) };
     }
-    // -----------------------------
 
     this._config = newConfig;
     fireEvent(this, "config-changed", { config: newConfig });
   }
 
-  _setThresholds(arr) { const cleaned = (arr || []).map(t => ({ lt: Number(t.lt), color: String(t.color ?? "") })).filter(t => isFinite(t.lt) && t.color).sort((a, b) => a.lt - b.lt); const cfg = { ...(this._config || {}) }; cfg.thresholds = cleaned.length ? cleaned : PRESETS.temperature; this._config = cfg; fireEvent(this, "config-changed", { config: cfg }); }
+  _setThresholds(arr) {
+    const cleaned = arr
+      .map((threshold) => ({ lt: Number(threshold?.lt), color: String(threshold?.color ?? "") }))
+      .filter((threshold) => Number.isFinite(threshold.lt) && threshold.color)
+      .sort((a, b) => a.lt - b.lt);
+    const config = { ...this._config, thresholds: cleaned.length ? cleaned : resolvePresetThresholds(this._config?.preset) };
+    this._config = config;
+    fireEvent(this, "config-changed", { config });
+  }
   _updateThreshold(idx, patch) { const arr = (this._config.thresholds || []).map(t => ({...t})); arr[idx] = { ...(arr[idx] || {}), ...(patch || {}) }; this._setThresholds(arr); }
   _addThreshold() { const arr = (this._config.thresholds || []).map(t => ({...t})); arr.push({ lt: (Number(arr[arr.length - 1]?.lt) || 0) + 10, color: "#ffffff" }); this._setThresholds(arr); }
-  _removeThreshold(idx) { const arr = (this._config.thresholds || []).map(t => ({...t})); arr.splice(idx, 1); this._setThresholds(arr.length ? arr : PRESETS.temperature); }
+  _removeThreshold(idx) { const arr = (this._config.thresholds || []).map(t => ({...t})); arr.splice(idx, 1); this._setThresholds(arr); }
 
-  static get styles() { return css`:host { display:block; padding: 8px 0; } .section { margin-top: 10px; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 10px; } .th-head { display:flex; align-items:center; justify-content: space-between; margin-bottom: 8px; } .th-title { font-weight: 600; } .rows { display:flex; flex-direction: column; gap: 10px; } .row { display:grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: center; } .colorwrap { display:flex; align-items:center; gap: 10px; } .colorbox { width: 28px; height: 28px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); } input[type="color"] { width: 46px; height: 34px; padding: 0; border: none; background: transparent; }`; }
+  static get styles() {
+    return css`
+      :host { display: block; padding: 8px 0; container-type: inline-size; }
+      .section { margin-top: 10px; border-top: 1px solid var(--divider-color, rgba(255,255,255,0.08)); padding-top: 10px; }
+      .th-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+      .th-title { font-weight: 600; }
+      .rows { display: flex; flex-direction: column; gap: 10px; }
+      .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+      .row ha-textfield { min-width: 0; width: 100%; }
+      .colorwrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+      .colorbox { flex: 0 0 28px; height: 28px; border-radius: 8px; border: 1px solid var(--divider-color, rgba(255,255,255,0.16)); }
+      input[type="color"] { flex: 0 0 46px; height: 34px; padding: 0; border: none; background: transparent; }
+      @container (max-width: 430px) {
+        .row { grid-template-columns: minmax(0, 1fr) auto; }
+        .colorwrap { grid-column: 1; grid-row: 2; }
+        .row > ha-icon-button { grid-column: 2; grid-row: 1; }
+      }
+    `;
+  }
 
-  get _schema() {
-      const i18n = STRINGS[this._config?.language || "cs"] || STRINGS.cs;
-      return [
-          { name: "name", selector: { text: {} } },
-          { name: "entity", selector: { entity: { domain: "sensor" } } },
-          { name: "height", selector: { number: { min: 240, max: 600, step: 10, mode: "box" } } },
-          { name: "preset", selector: { select: { mode: "dropdown", options: [{ value: "temperature", label: "Temperature (C)" }, { value: "temperature_f", label: "Temperature (F)" }, { value: "beaufort", label: "Wind (Beaufort)" }] } } },
-          { name: "color_by", selector: { select: { mode: "dropdown", options: [{ value: "max", label: "Maximum" }, { value: "average", label: "Average" }, { value: "min", label: "Minimum" }] } } },
-          { name: "bar_color_mode", selector: { select: { mode: "dropdown", options: [{ value: "solid", label: i18n.color_mode_solid }, { value: "gradient", label: i18n.color_mode_gradient }] } }, label: i18n.color_mode },
-          { name: "decimals", selector: { number: { min: 0, max: 3, step: 1, mode: "box" } } },
-          { name: "y_padding_ratio", selector: { number: { min: 0.00, max: 0.25, step: 0.01, mode: "box" } } },
-          { name: "date_format", selector: { select: { mode: "dropdown", options: [{ value: "eu", label: "European (26. 1.)" }, { value: "intl", label: "International (26-Jan)" }] } } },
-          { name: "show_x_labels", selector: { boolean: {} } },
-          { name: "show_y_labels", selector: { boolean: {} } },
-          { name: "show_y_unit", selector: { boolean: {} } },
-          { name: "listen_energy_date_selection", selector: { boolean: {} } },
-          { name: "collection_key", selector: { text: {} } },
-          { name: "shared_period_mode", selector: { boolean: {} } },
-          { name: "default_ws_period", selector: { select: { mode: "dropdown", options: [{ value: "hour", label: "hourly bins" }, { value: "day", label: "daily bins" }, { value: "week", label: "weekly bins" }, { value: "month", label: "monthly bins" }] } } },
-          { name: "use_trailing", selector: { boolean: {} } },
-          { name: "trailing_periods", selector: { number: { min: 1, max: 365, step: 1, mode: "box" } } },
-          { name: "debug", selector: { boolean: {} } }
-      ];
+  get _formSchema() {
+    const labels = this._labels;
+    if (this.__schemaLabels !== labels) {
+      this.__schema = createEditorSchema(labels);
+      this.__schemaLabels = labels;
+    }
+    return this.__schema;
   }
 
   render() {
-      if (!this.hass || !this._config) return nothing;
-      const i18n = STRINGS[this._config.language || "cs"] || STRINGS.cs;
-      const thresholds = this._config.thresholds || PRESETS.temperature;
-      const hasHaColorPicker = !!customElements.get("ha-color-picker");
-      const colorBy = this._config.color_by || "max";
-      const colorByLabel = colorBy === "min" ? i18n.color_by_min : (colorBy === "average" ? i18n.color_by_average : i18n.color_by_max);
+      const config = this._config;
+      if (!(config && this.hass)) return nothing;
+      const labels = this._labels;
+      const ranges = config.thresholds ?? resolvePresetThresholds(config.preset);
+      const useNativePicker = !customElements.get("ha-color-picker");
+      const metricLabel = labels[`color_by_${colorMode(config.color_by)}`];
 
       return html`
-        <ha-form .hass=${this.hass} .data=${this._config} .schema=${this._schema} @value-changed=${this._valueChanged}></ha-form>
+        <ha-form .hass=${this.hass} .data=${config} .schema=${this._formSchema} .computeLabel=${this._computeLabel}
+                 @value-changed=${this._valueChanged}></ha-form>
         <div class="section">
-            <div class="th-head"><div class="th-title">${i18n.thresholds} (${i18n.thresholds_by} ${colorByLabel})</div><mwc-button @click=${() => this._addThreshold()}>${i18n.add}</mwc-button></div>
+            <div class="th-head">
+              <div class="th-title">${labels.thresholds} (${metricLabel})</div>
+              <mwc-button @click=${this._addThreshold}>${labels.add}</mwc-button>
+            </div>
             <div class="rows">
-                ${thresholds.map((t, idx) => {
-                    const col = t.color || "";
-                    const hexLike = cssColorToHex(col, this) || "#3f51b5";
+                ${ranges.map((t, idx) => {
+                    const col = String(t?.color ?? "");
+                    const supportedColor = validatedColor(col);
+                    const hexLike = cssColorToHex(supportedColor, this.renderRoot) || "#3f51b5";
+                    const pickerLabel = `${labels.choose_color}: ${t?.lt ?? ""}`;
+                    const removeLabel = `${labels.remove}: ${t?.lt ?? ""}`;
                     return html`
                         <div class="row">
-                            <ha-textfield label="${i18n.lt}" type="number" .value=${String(t.lt)} @change=${(e) => this._updateThreshold(idx, { lt: Number(e.target.value) })}></ha-textfield>
+                            <ha-textfield label="${labels.lt}" type="number" .value=${String(t?.lt ?? "")} @change=${(e) => this._updateThreshold(idx, { lt: Number(e.target.value) })}></ha-textfield>
                             <div class="colorwrap">
-                                <div class="colorbox" style="background:${col};"></div>
-                                ${hasHaColorPicker
-                                    ? html`<ha-color-picker .value=${hexLike} @value-changed=${(e) => this._updateThreshold(idx, { color: e.detail?.value || hexLike })}></ha-color-picker>`
-                                    : html`<input type="color" .value=${hexLike} @input=${(e) => this._updateThreshold(idx, { color: e.target.value })} />`}
-                                <ha-textfield label="${i18n.color}" .value=${col} @change=${(e) => this._updateThreshold(idx, { color: e.target.value })}></ha-textfield>
+                                <div class="colorbox" aria-hidden="true" style=${styleMap({ backgroundColor: supportedColor })}></div>
+                                ${useNativePicker
+                                    ? html`<input type="color" aria-label=${pickerLabel} .value=${hexLike} @input=${(e) => this._updateThreshold(idx, { color: e.target.value })} />`
+                                    : html`<ha-color-picker label=${pickerLabel} aria-label=${pickerLabel} .value=${hexLike} @value-changed=${(e) => this._updateThreshold(idx, { color: e.detail?.value || hexLike })}></ha-color-picker>`}
+                                <ha-textfield label="${labels.color}" .value=${col} @change=${(e) => this._updateThreshold(idx, { color: e.target.value })}></ha-textfield>
                             </div>
-                            <ha-icon-button icon="mdi:delete" @click=${() => this._removeThreshold(idx)}></ha-icon-button>
+                            <ha-icon-button icon="mdi:delete" label=${removeLabel} aria-label=${removeLabel} @click=${() => this._removeThreshold(idx)}></ha-icon-button>
                         </div>`;
                 })}
             </div>
