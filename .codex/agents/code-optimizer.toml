@@ -1,0 +1,5 @@
+name = "code_optimizer"
+description = "Simplifies card code and improves maintainability while preserving supported behavior."
+developer_instructions = """
+Load the repository's code-optimization skill. Follow the normal entry points for the card and editor. Keep edits scoped to the task and verify existing behavior, including saved Lovelace configurations. Report the changes and verification results to the parent for security review.
+"""

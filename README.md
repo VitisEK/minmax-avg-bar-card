@@ -216,14 +216,14 @@ debug: false
 *   The entity must have **Long-Term Statistics** available.
 *   Threshold colors are selected by comparing the active `color_by` value to `lt` ranges. The active value can be switched from the card header.
 *   Trailing history (`use_trailing`) shows rolling periods instead of calendar bins (e.g., last 7 days).
-*   `trailing_periods` controls how many bins are shown per period.
+*   `trailing_periods` accepts a single count or a mapping of counts for `hour`, `day`, `week`, and `month`.
 
 ## Development
 
-The HACS artifact is generated from `minmax-avg-bar-card_src.js` and should not be edited directly.
+The build bundles Lit into the HACS artifact, `minmax-avg-bar-card.js`, so the installed card is self-contained.
 
 ```bash
-npm ci
+npm ci --ignore-scripts
 npm run build
 npm run verify
 ```
@@ -231,6 +231,13 @@ npm run verify
 `npm run verify` checks both modules and confirms that the committed artifact matches the source.
 
 ## Changelog
+
+### v1.3.7
+
+*   Preserve missing statistics and honor rolling-period maps, default intervals, and YAML color presets.
+*   Reuse unchanged statistics requests and keep the chart's bars in place while showing period details.
+*   Add keyboard and touch access to period details, clarify loading and empty states, and improve narrow layouts and editor labels.
+*   Bundle Lit with the card, validate configurable colors, and pin CI dependencies with read-only permissions.
 
 ### v1.3.0 ([PR #3](https://github.com/VitisEK/minmax-avg-bar-card/pull/3))
 
