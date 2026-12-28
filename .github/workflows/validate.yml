@@ -31,9 +31,15 @@ jobs:
       - uses: "actions/checkout@11d5960a326750d5838078e36cf38b85af677262" # v4
         with:
           persist-credentials: false
+      # The HACS license validator reads metadata from the default branch.
+      - name: Validate GPL license at the checked-out ref
+        if: github.ref != format('refs/heads/{0}', github.event.repository.default_branch)
+        run: |
+          printf '%s  LICENSE\n' '3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986' | sha256sum --check
       - name: HACS Action
         # Pin the container itself. The upstream action points to the moving :main tag.
         uses: "docker://ghcr.io/hacs/action@sha256:cd00fe11ceb74bd469c8511c32d37020c6bb42542d42d37a75be0878c28912a1"
         env:
           INPUT_CATEGORY: "plugin"
           INPUT_GITHUB_TOKEN: ${{ github.token }}
+          INPUT_IGNORE: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) && 'license' || '' }}
