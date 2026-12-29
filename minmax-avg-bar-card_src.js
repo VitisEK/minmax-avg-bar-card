@@ -10,8 +10,9 @@ import {
   readingForColor, recorderWindow, rollingCount,
 } from "./card-behavior.mjs";
 import { createEditorSchema, detailRows } from "./card-editor.mjs";
+import { getLabels, resolveLanguage } from "./localize.mjs";
 
-const MMAB_VERSION = "1.3.7";
+const MMAB_VERSION = "1.4.0";
 console.info(`[MMAB] v${MMAB_VERSION} loaded`);
 
 // ---- Helper: Find HA's built-in Energy Data Collection ----
@@ -36,54 +37,6 @@ const getEnergyDataCollection = (hass, collectionKey) => {
   return null;
 };
 
-const STRINGS = {
-  cs: {
-    missing: "Chybí konfigurace – zadej entitu.",
-    loading: "Načítání statistik…", empty: "Pro toto období nejsou dostupné statistiky.",
-    fetch_error: "Statistiky se nepodařilo načíst.",
-    chart: "Graf minima, maxima a průměru",
-    chart_help: "Šipkami doleva a doprava vyber období. Klávesou Escape skryj podrobnosti.",
-    current: "Zvolené období", comparison: "Srovnávací období", missing_bin: "Bez hodnot",
-    min: "Min", max: "Max", avg: "Průměr",
-    thresholds: "Prahy barev", add: "Přidat",
-    remove: "Odebrat rozsah", lt: "méně než", color: "barva", choose_color: "Vybrat barvu",
-    days: "Dny", months: "Měsíce", weeks: "Týdny",
-    name: "Název", entity: "Entita", height: "Výška grafu", preset: "Přednastavený styl",
-    temperature: "Teplota (°C)", temperature_f: "Teplota (°F)", beaufort: "Vítr (Beaufort)",
-    color_by: "Hodnota pro zabarvení", color_by_max: "Nejvyšší hodnota", color_by_average: "Průměrná hodnota", color_by_min: "Nejnižší hodnota",
-    bar_color_mode: "Výplň baru", color_mode_solid: "Jedna barva", color_mode_gradient: "Plynulý přechod",
-    decimals: "Desetinná místa", y_padding_ratio: "Odstup hodnot od okraje grafu",
-    date_format: "Formát data", eu: "Evropský (26. 1.)", intl: "Mezinárodní (26-Jan)",
-    show_x_labels: "Popisky osy X", show_y_labels: "Popisky osy Y", show_y_unit: "Jednotka osy Y",
-    listen_energy_date_selection: "Přebírat období z panelu Energie", collection_key: "Klíč kolekce",
-    shared_period_mode: "Sdílet zobrazení období", default_ws_period: "Výchozí interval",
-    hour: "Po hodinách", day: "Po dnech", week: "Po týdnech", month: "Po měsících",
-    use_trailing: "Klouzavá historie", trailing_periods: "Délka historie v intervalech", debug: "Ladění",
-  },
-  en: {
-    missing: "Missing config – provide an entity.",
-    loading: "Loading statistics…", empty: "No statistics for this period.",
-    fetch_error: "Could not load statistics.",
-    chart: "Minimum, maximum and average chart",
-    chart_help: "Use the left and right arrow keys to select a period. Press Escape to hide the details.",
-    current: "Selected period", comparison: "Comparison period", missing_bin: "No values",
-    min: "Min", max: "Max", avg: "Avg",
-    thresholds: "Color thresholds", add: "Add",
-    remove: "Remove range", lt: "less than", color: "color", choose_color: "Choose color",
-    days: "Days", months: "Months", weeks: "Weeks",
-    name: "Name", entity: "Entity", height: "Chart height", preset: "Style preset",
-    temperature: "Temperature (°C)", temperature_f: "Temperature (°F)", beaufort: "Wind (Beaufort)",
-    color_by: "Statistic for color", color_by_max: "Highest value", color_by_average: "Mean value", color_by_min: "Lowest value",
-    bar_color_mode: "Bar fill", color_mode_solid: "Single color", color_mode_gradient: "Smooth gradient",
-    decimals: "Decimal places", y_padding_ratio: "Chart value padding",
-    date_format: "Date format", eu: "European (26. 1.)", intl: "International (26-Jan)",
-    show_x_labels: "Show X-axis labels", show_y_labels: "Show Y-axis labels", show_y_unit: "Show Y-axis unit",
-    listen_energy_date_selection: "Use the Energy dashboard period", collection_key: "Collection key",
-    shared_period_mode: "Share period display", default_ws_period: "Default interval",
-    hour: "Hourly", day: "Daily", week: "Weekly", month: "Monthly",
-    use_trailing: "Rolling history", trailing_periods: "History length in intervals", debug: "Debugging",
-  },
-};
 const EMPTY_POINTS = Object.freeze([]);
 
 function validatedColor(value, fallback = "") {
@@ -567,7 +520,7 @@ class MinMaxAvgBarCard extends LitElement {
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("entity is required");
+    if (!config || !config.entity) throw new Error(getLabels(resolveLanguage(config?.language, this.hass?.language)).missing);
     const previousConfig = this._config;
     const previousPeriod = resolvePeriod(this._selection.wsPeriod, this._periodMode);
     const nextConfig = { ...MinMaxAvgBarCard.getStubConfig(), ...config };
@@ -622,6 +575,7 @@ class MinMaxAvgBarCard extends LitElement {
     if (changedProps.size !== 1 || !changedProps.has("hass")) return true;
     const previousHass = changedProps.get("hass");
     if (!previousHass) return true;
+    if (previousHass.language !== this.hass?.language) return true;
     if (!this._data && !this._loading) return true;
     const entity = this._config?.entity;
     const previousState = previousHass.states?.[entity];
@@ -1151,9 +1105,9 @@ class MinMaxAvgBarCard extends LitElement {
 
   render() {
     const cfg = this._config || {};
-    const lang = String(cfg.language || "cs").toLowerCase() === "en" ? "en" : "cs";
+    const lang = resolveLanguage(cfg.language, this.hass?.language);
     const dateFmt = String(cfg.date_format || "eu").toLowerCase();
-    const i18n = STRINGS[lang] || STRINGS.cs;
+    const i18n = getLabels(lang);
     if (!cfg.entity) return html`<ha-card><div class="wrap"><div class="err">${i18n.missing}</div></div></ha-card>`;
     const configuredHeight = Number(cfg.height);
     const height = Number.isFinite(configuredHeight) && configuredHeight > 0 ? configuredHeight : 320;
@@ -1290,7 +1244,7 @@ class MinMaxAvgBarCard extends LitElement {
                @blur=${() => { if (this._chartHover()?.input === "keyboard") this._hover = null; }}
                @keydown=${this._onChartKey}>
             <svg viewBox="0 0 ${W} ${H}" aria-hidden="true">
-              ${guard([data, compareData, W, H, cfg, activeThresholds, displayPeriod, unit], () => svg`
+              ${guard([data, compareData, W, H, cfg, activeThresholds, displayPeriod, unit, lang], () => svg`
               ${gradientFill ? svg`
                 <defs>
                   <linearGradient id="mmab-chart-gradient" gradientUnits="userSpaceOnUse"
@@ -1454,10 +1408,17 @@ class MinMaxAvgBarCardEditor extends LitElement {
   }
 
   get _labels() {
-    return String(this._config?.language || "").toLowerCase() === "en" ? STRINGS.en : STRINGS.cs;
+    return getLabels(resolveLanguage(this._config?.language, this.hass?.language));
   }
 
-  _computeLabel = (schema) => this._labels[schema.name] || schema.name;
+  get _computeLabel() {
+    const labels = this._labels;
+    if (this.__computeLabelLabels !== labels) {
+      this.__computeLabelLabels = labels;
+      this.__computeLabel = (schema) => labels[schema.name] || schema.name;
+    }
+    return this.__computeLabel;
+  }
 
   _valueChanged(ev) {
     ev.stopPropagation();
@@ -1561,5 +1522,5 @@ class MinMaxAvgBarCardEditor extends LitElement {
 customElements.define("minmax-avg-bar-card-editor", MinMaxAvgBarCardEditor);
 const fireEvent = (node, type, detail = {}, options = {}) => { const event = new Event(type, { bubbles: options?.bubbles ?? true, cancelable: options?.cancelable ?? false, composed: options?.composed ?? true }); event.detail = detail; node.dispatchEvent(event); return event; };
 window.customCards = window.customCards || [];
-window.customCards.push({ type: "minmax-avg-bar-card", name: "Min/Max/Avg Bar Card (Energy-style)", preview: true, description: "Matches HA Energy Dashboard look." });
+window.customCards.push({ type: "minmax-avg-bar-card", name: "Min/Max/Avg Bar Card (Energy-style)", preview: true });
 if (!customElements.get("minmax-avg-bar-card")) { customElements.define("minmax-avg-bar-card", MinMaxAvgBarCard); }
