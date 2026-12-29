@@ -207,7 +207,7 @@ trailing_periods:
   month: 12
 listen_energy_date_selection: true
 shared_period_mode: false
-language: cs # cs | en
+language: cs # optional override; defaults to the Home Assistant language
 debug: false
 ```
 
@@ -237,6 +237,12 @@ npm run verify
 `npm run verify` checks both modules and confirms that the committed artifact matches the source.
 
 ## Changelog
+
+### v1.4.0
+
+- Localize the card and editor into 15 languages, automatically following Home Assistant language changes.
+- Preserve the optional `language` override and fall back to English.
+- Check translation completeness in CI.
 
 ### v1.3.7
 
@@ -274,3 +280,9 @@ Thanks to contributor **[@sxdjt](https://github.com/sxdjt)** for these improveme
 
 If you run into issues or have a feature request, please open an issue here:
 https://github.com/VitisEK/minmax-avg-bar-card/issues
+
+## Languages
+
+The card and its configuration editor follow the Home Assistant language and update when it changes. Supported languages: English (`en`), German (`de`), Dutch (`nl`), French (`fr`), Spanish (`es`), Italian (`it`), Polish (`pl`), Czech (`cs`), Swedish (`sv`), Portuguese (`pt`), Brazilian Portuguese (`pt-BR`), Norwegian Bokmål (`nb`), Danish (`da`), Finnish (`fi`), and Slovak (`sk`). Unsupported languages and missing translations fall back to English. Existing `language` settings continue to override the Home Assistant language. Regional variants use their base language when available.
+
+Translations are maintained in `translations/*.json`. Run `npm run translations` to check completeness.
